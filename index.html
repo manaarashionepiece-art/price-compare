@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffe0c2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ねだんくらべ</title>
+<style>
+  :root {
+    --bg: #fff1e6;
+    --bg2: #ffe0c2;
+    --card: #ffffff;
+    --accent: #f0863f;
+    --accent-dark: #d9702f;
+    --text: #5a4a3f;
+    --muted: #a8917f;
+    --line: #ffd2b0;
+    --shadow: 0 2px 8px rgba(200,140,100,0.18);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body { padding-bottom: 90px; }
+
+  /* ===== ヘッダー ===== */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--bg);
+    padding: env(safe-area-inset-top) 12px 0;
+  }
+  .title-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 2px 6px;
+  }
+  .title-row h1 { font-size: 20px; margin: 0; color: var(--accent-dark); letter-spacing: .5px; }
+  .icon-btn {
+    background: var(--card); border: none; border-radius: 50%;
+    width: 40px; height: 40px; font-size: 20px; color: var(--accent-dark);
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+  /* タブ */
+  .tabs {
+    display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto; padding: 8px 14px; border-radius: 20px;
+    background: var(--card); color: var(--muted); font-size: 14px; font-weight: 600;
+    border: 2px solid transparent; box-shadow: var(--shadow); cursor: pointer;
+    white-space: nowrap;
+  }
+  .tab.active { background: var(--accent); color: #fff; }
+  .tab .badge {
+    display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px;
+    font-size: 11px; line-height: 18px; text-align: center;
+    background: rgba(255,255,255,.35); border-radius: 9px;
+  }
+  .tab:not(.active) .badge { background: var(--bg2); color: var(--accent-dark); }
+
+  /* 検索ボックス */
+  .search-row { position: relative; padding: 0 2px 8px; }
+  .search-row input {
+    width: 100%; padding: 11px 38px 11px 38px; font-size: 15px;
+    border: 2px solid #ffd9bd; border-radius: 22px; background: #fff; color: var(--text);
+    font-family: inherit; -webkit-appearance: none; appearance: none;
+  }
+  .search-row input:focus { outline: none; border-color: var(--accent); }
+  .search-ico { position: absolute; left: 15px; top: 11px; font-size: 15px; pointer-events: none; }
+  .search-clear {
+    position: absolute; right: 9px; top: 8px; border: none; cursor: pointer;
+    width: 28px; height: 28px; border-radius: 50%; font-size: 13px;
+    background: #f7e6da; color: var(--accent-dark);
+  }
+  .cat-chip {
+    background: var(--accent); color: #fff; border-radius: 9px;
+    padding: 1px 8px; font-size: 11px; font-weight: 700;
+  }
+  .search-info { font-size: 13px; color: var(--muted); padding: 2px 4px 10px; font-weight: 600; }
+
+  /* ===== リスト ===== */
+  main { padding: 6px 12px 12px; }
+  .item {
+    background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+    box-shadow: var(--shadow); display: flex; align-items: center; gap: 10px;
+    border-left: 6px solid var(--line);
+  }
+  .item-body { flex: 1; min-width: 0; }
+  .item-name { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+  .item-sub { font-size: 13px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tax-tag {
+    display: inline-block; padding: 0 6px; border-radius: 6px;
+    background: var(--bg); color: var(--accent-dark); font-size: 11px; line-height: 18px;
+  }
+  .item-note { font-size: 12px; color: var(--muted); margin-top: 4px; word-break: break-all; }
+  .unit-box { text-align: right; flex: 0 0 auto; min-width: 92px; }
+  .unit-price { font-size: 20px; font-weight: 700; color: var(--accent-dark); }
+  .unit-price small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .upd { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .chev { color: var(--muted); font-size: 20px; }
+
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 14px; }
+  .empty .big { font-size: 40px; display:block; margin-bottom: 8px; }
+
+  /* ===== 下部バー ===== */
+  .bottombar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 70%, transparent);
+  }
+  .btn {
+    flex: 1; border: none; border-radius: 26px; padding: 14px; font-size: 15px; font-weight: 700;
+    cursor: pointer; box-shadow: var(--shadow);
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--card); color: var(--accent-dark); }
+
+  /* ===== モーダル ===== */
+  .overlay {
+    position: fixed; inset: 0; z-index: 40; background: rgba(90,60,40,.4);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  .overlay.show { display: flex; }
+  .sheet {
+    background: var(--bg); width: 100%; max-width: 520px; border-radius: 22px 22px 0 0;
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto;
+    animation: up .22s ease;
+  }
+  @keyframes up { from { transform: translateY(30px); opacity: .5 } to { transform: none; opacity: 1 } }
+  .sheet h2 { margin: 4px 0 16px; font-size: 18px; color: var(--accent-dark); text-align: center; }
+  label { display: block; font-size: 13px; font-weight: 700; margin: 12px 2px 5px; color: var(--text); }
+  input, select, textarea {
+    width: 100%; padding: 12px; font-size: 16px; border: 2px solid #ffd9bd; border-radius: 12px;
+    background: #fff; color: var(--text); font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  input:disabled, select:disabled { opacity: .5; }
+  textarea { resize: vertical; min-height: 60px; }
+  .row2 { display: flex; gap: 10px; }
+  .row2 > div { flex: 1; min-width: 0; }
+  .preview {
+    margin-top: 14px; padding: 10px 12px; border-radius: 12px;
+    background: var(--bg2); font-size: 14px; line-height: 1.6;
+  }
+  .preview b { color: var(--accent-dark); }
+  .sheet-actions { display: flex; gap: 10px; margin-top: 22px; }
+  .btn-danger { background: #fdeee9; color: #c0392b; }
+  .btn-ghost { background: transparent; color: var(--muted); box-shadow: none; }
+  .hint { font-size: 12px; color: var(--muted); margin: 6px 2px; line-height: 1.5; }
+
+  /* トースト */
+  .toast {
+    position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%) translateY(20px);
+    background: rgba(90,70,60,.92); color: #fff; padding: 12px 20px; border-radius: 22px;
+    font-size: 14px; z-index: 60; opacity: 0; transition: .25s; pointer-events: none; max-width: 90%;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .loading { text-align:center; color: var(--muted); padding: 40px; }
+  .spin { display:inline-block; width:26px; height:26px; border:3px solid #ffe0c2; border-top-color: var(--accent); border-radius:50%; animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg) } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-row">
+    <h1>🏷️ ねだんくらべ</h1>
+    <button class="icon-btn" onclick="openSettings()" aria-label="設定">⚙️</button>
+  </div>
+  <div class="search-row">
+    <span class="search-ico">🔍</span>
+    <input type="search" id="search" placeholder="項目名で検索（例：柔軟剤）" autocomplete="off">
+    <button class="search-clear" id="searchClear" onclick="clearSearch()" aria-label="検索をクリア" style="display:none">✕</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+
+<main id="list">
+  <div class="loading"><div class="spin"></div></div>
+</main>
+
+<div class="bottombar">
+  <button class="btn btn-primary" onclick="openAdd()">＋ 追加</button>
+</div>
+
+<!-- 追加/編集モーダル -->
+<div class="overlay" id="editOverlay">
+  <div class="sheet">
+    <h2 id="editTitle">値段を追加</h2>
+    <input type="hidden" id="f-id">
+    <label>項目名 <span style="color:var(--accent-dark)">*</span></label>
+    <input type="text" id="f-name" placeholder="例：柔軟剤" autocomplete="off">
+    <label>カテゴリ</label>
+    <select id="f-category"></select>
+    <div class="row2">
+      <div>
+        <label>価格 <span style="color:var(--accent-dark)">*</span></label>
+        <input type="number" id="f-price" inputmode="decimal" placeholder="例：500">
+      </div>
+      <div>
+        <label>税</label>
+        <select id="f-tax">
+          <option value="税込み" selected>税込み</option>
+          <option value="税抜き">税抜き</option>
+        </select>
+      </div>
+    </div>
+    <label>税率</label>
+    <select id="f-taxRate">
+      <option value="0%">0%</option>
+      <option value="1%">1%</option>
+      <option value="8%">8%</option>
+      <option value="10%" selected>10%</option>
+    </select>
+    <p class="hint">「税込み」のときは使いません</p>
+    <div class="row2">
+      <div>
+        <label>容量・サイズ <span style="color:var(--accent-dark)">*</span></label>
+        <input type="number" id="f-size" inputmode="decimal" value="1">
+      </div>
+      <div>
+        <label>単位 <span style="color:var(--accent-dark)">*</span></label>
+        <select id="f-unit">
+          <option>g</option>
+          <option>kg</option>
+          <option>ml</option>
+          <option>L</option>
+          <option>mm</option>
+          <option>m</option>
+          <option selected>個</option>
+          <option>枚</option>
+        </select>
+      </div>
+    </div>
+    <label>店（任意）</label>
+    <input type="text" id="f-store" list="storeList" placeholder="例：キリン堂" autocomplete="off">
+    <datalist id="storeList"></datalist>
+    <label>備考（任意）</label>
+    <textarea id="f-note" placeholder="例：詰め替え用"></textarea>
+    <div class="preview" id="preview"></div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeEdit()">キャンセル</button>
+      <button class="btn btn-danger" id="deleteBtn" style="display:none" onclick="onDelete()">削除</button>
+      <button class="btn btn-primary" onclick="onSave()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定モーダル -->
+<div class="overlay" id="settingsOverlay">
+  <div class="sheet">
+    <h2>⚙️ 接続設定</h2>
+    <p class="hint">
+      スプレッドシートに紐づけた「Apps ScriptのURL」を貼り付けてください。
+      （設定手順はフォルダ内の「はじめにお読みください.txt」を参照）
+    </p>
+    <label>Apps Script ウェブアプリ URL</label>
+    <input type="text" id="s-url" placeholder="https://script.google.com/macros/s/..../exec" autocomplete="off">
+    <label>シート名</label>
+    <input type="text" id="s-sheet" placeholder="price" autocomplete="off">
+    <p class="hint">
+      ※シート名は、スクリプト側(Code.gs)の <code>SHEET_NAME</code> と合わせます。既定は <b>price</b> です。
+      ここは表示メモ用で、実際の読み書き先はスクリプト側の設定が優先されます。
+    </p>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeSettings()">閉じる</button>
+      <button class="btn btn-secondary" onclick="testConnection()">接続テスト</button>
+      <button class="btn btn-primary" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 定数 ================= */
+var CATEGORIES = ['生活用品', '食品', '美容'];
+var LS_KEY = 'price_settings_v1';
+// 入力単位 → [基準単位, 換算係数]
+var UNIT_MAP = {
+  'g': ['g', 1], 'kg': ['g', 1000],
+  'ml': ['ml', 1], 'L': ['ml', 1000],
+  'mm': ['mm', 1], 'm': ['mm', 1000],
+  '個': ['個', 1], '枚': ['枚', 1]
+};
+
+/* ================= 状態 ================= */
+var settings = { url: '', sheet: 'price' };
+var items = [];             // サーバーから取得した全項目
+var currentTab = CATEGORIES[0];
+var searchQuery = '';       // 全タブ横断の検索キーワード（項目名のみ対象）
+
+/* ================= 起動 ================= */
+document.addEventListener('DOMContentLoaded', function () {
+  loadSettings();
+  buildTabs();
+  setupSearch();
+  setupForm();
+  if (!settings.url) {
+    renderNeedSetup();
+    openSettings();
+  } else {
+    fetchItems();
+  }
+});
+
+/* ================= 設定の保存/読み込み ================= */
+function loadSettings() {
+  try {
+    var raw = localStorage.getItem(LS_KEY);
+    if (raw) settings = Object.assign(settings, JSON.parse(raw));
+  } catch (e) {}
+}
+function persistSettings() {
+  localStorage.setItem(LS_KEY, JSON.stringify(settings));
+}
+
+function openSettings() {
+  document.getElementById('s-url').value = settings.url || '';
+  document.getElementById('s-sheet').value = settings.sheet || 'price';
+  show('settingsOverlay');
+}
+function closeSettings() { hide('settingsOverlay'); }
+
+function saveSettings() {
+  var url = document.getElementById('s-url').value.trim();
+  var sheet = document.getElementById('s-sheet').value.trim() || 'price';
+  if (!url) { toast('URLを入力してください'); return; }
+  settings.url = url;
+  settings.sheet = sheet;
+  persistSettings();
+  closeSettings();
+  toast('設定を保存しました');
+  fetchItems();
+}
+
+function testConnection() {
+  var url = document.getElementById('s-url').value.trim();
+  if (!url) { toast('URLを入力してください'); return; }
+  toast('接続を確認中...');
+  jsonp(url, { action: 'list' }, function (res) {
+    if (res && res.ok) toast('✅ 接続OK（' + res.items.length + '件）');
+    else toast('⚠️ 応答はあるがエラー: ' + (res && res.error));
+  }, function () {
+    toast('❌ 接続できませんでした。URLを確認してください');
+  });
+}
+
+/* ================= サーバー通信（fetch方式） =================
+ * 以前はJSONP(<script>経由)で呼んでいたが、スマホで
+ * callback付きリクエストがリダイレクトされ弾かれる問題があったため、
+ * 通常の fetch(GET, JSON) に変更。callbackは一切付けない。
+ * 関数名は既存呼び出しとの互換のため jsonp のまま。
+ */
+function jsonp(baseUrl, params, onOk, onErr) {
+  var qs = [];
+  for (var k in params) {
+    if (params[k] === undefined || params[k] === null) continue;
+    qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+  }
+  var url = baseUrl + (baseUrl.indexOf('?') >= 0 ? '&' : '?') + qs.join('&');
+
+  // 15秒タイムアウト
+  var done = false;
+  var timer = setTimeout(function () {
+    if (done) return; done = true; onErr && onErr();
+  }, 15000);
+
+  fetch(url, { method: 'GET', redirect: 'follow' })
+    .then(function (res) { return res.text(); })
+    .then(function (text) {
+      if (done) return; done = true; clearTimeout(timer);
+      var data;
+      try { data = JSON.parse(text); }
+      catch (e) { onErr && onErr(); return; }
+      onOk && onOk(data);
+    })
+    .catch(function () {
+      if (done) return; done = true; clearTimeout(timer);
+      onErr && onErr();
+    });
+}
+
+/* ================= データ取得 ================= */
+function fetchItems() {
+  if (!settings.url) { renderNeedSetup(); return; }
+  renderLoading();
+  jsonp(settings.url, { action: 'list' }, function (res) {
+    if (res && res.ok) {
+      items = res.items || [];
+      refreshStoreList();
+      render();
+    } else {
+      renderError((res && res.error) || '不明なエラー');
+    }
+  }, function () {
+    renderError('サーバーに接続できませんでした');
+  });
+}
+
+/* ================= 検索 ================= */
+function setupSearch() {
+  var input = document.getElementById('search');
+  input.addEventListener('input', function () {
+    searchQuery = input.value.trim();
+    document.getElementById('searchClear').style.display = searchQuery ? '' : 'none';
+    render();
+  });
+}
+function clearSearch() {
+  searchQuery = '';
+  var input = document.getElementById('search');
+  if (input) input.value = '';
+  document.getElementById('searchClear').style.display = 'none';
+  render();
+}
+
+/* ================= タブ ================= */
+function buildTabs() {
+  var el = document.getElementById('tabs');
+  el.innerHTML = '';
+  CATEGORIES.forEach(function (cat) {
+    var b = document.createElement('button');
+    b.className = 'tab' + (cat === currentTab ? ' active' : '');
+    b.dataset.cat = cat;
+    b.innerHTML = cat + '<span class="badge" data-badge="' + cat + '">0</span>';
+    // タブを選ぶと検索は解除して、そのカテゴリを表示
+    b.onclick = function () {
+      currentTab = cat;
+      searchQuery = '';
+      var s = document.getElementById('search');
+      if (s) s.value = '';
+      document.getElementById('searchClear').style.display = 'none';
+      render();
+    };
+    el.appendChild(b);
+  });
+}
+
+/* ================= 計算 ================= */
+// 税率「10%」→ 10
+function rateNumber(taxRate) {
+  return parseFloat(String(taxRate || '0').replace('%', '')) || 0;
+}
+
+// 税込価格（税抜きは税率をかけて切り上げ。整数計算で誤差を避ける）
+function taxIncludedPrice(it) {
+  var price = Number(it.price) || 0;
+  if (it.tax !== '税抜き') return price;
+  var x = Math.round(price * (100 + rateNumber(it.taxRate)));
+  return Math.ceil(x / 100);
+}
+
+// 基準単位への換算（例：1kg → g・1000）
+function baseSize(it) {
+  var m = UNIT_MAP[it.unit] || [it.unit, 1];
+  return { base: m[0], size: (Number(it.size) || 0) * m[1] };
+}
+
+// 単価（税込価格 ÷ 基準容量）
+function unitPrice(it) {
+  var b = baseSize(it);
+  if (!b.size) return 0;
+  return taxIncludedPrice(it) / b.size;
+}
+
+// 表示：小数点以下2桁まで、末尾の0は省くが最低1桁（1.0、0.5、1.1、0.05）
+function formatUnitPrice(v) {
+  var r = Math.round(v * 100) / 100;
+  return r.toFixed(2).replace(/0$/, '');
+}
+
+// 数量の表示（例：500ml、1個）
+function sizeLabel(it) {
+  return (Number(it.size) || 0) + it.unit;
+}
+
+// 並び順：項目名のあいうえお順。同じ項目名は単価の安い順。同じ単価は店名順
+function sortByName(a, b) {
+  var c = (a.name || '').localeCompare(b.name || '', 'ja');
+  if (c !== 0) return c;
+  var u = unitPrice(a) - unitPrice(b);
+  if (u !== 0) return u;
+  return (a.store || '').localeCompare(b.store || '', 'ja');
+}
+
+/* ================= 描画 ================= */
+function render() {
+  // タブのactive更新 + 件数バッジ
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.classList.toggle('active', t.dataset.cat === currentTab);
+  });
+  CATEGORIES.forEach(function (cat) {
+    var n = items.filter(function (it) { return it.category === cat; }).length;
+    var badge = document.querySelector('[data-badge="' + cat + '"]');
+    if (badge) badge.textContent = n;
+  });
+
+  var main = document.getElementById('list');
+  var searching = searchQuery.length > 0;
+
+  if (searching) {
+    // 全タブ横断で項目名に一致するものだけ表示
+    var q = searchQuery.toLowerCase();
+    var hits = items.filter(function (it) {
+      return (it.name || '').toLowerCase().indexOf(q) >= 0;
+    }).sort(sortByName);
+
+    if (hits.length === 0) {
+      main.innerHTML = '<div class="empty"><span class="big">🔍</span>' +
+        '「' + esc(searchQuery) + '」に一致する項目はありません</div>';
+      return;
+    }
+    main.innerHTML = '<div class="search-info">🔍「' + esc(searchQuery) + '」の検索結果：' +
+      hits.length + '件</div>' +
+      hits.map(function (it) { return renderItem(it, true); }).join('');
+    return;
+  }
+
+  // 通常：現在のタブのカテゴリだけ表示
+  var list = items
+    .filter(function (it) { return it.category === currentTab; })
+    .sort(sortByName);
+
+  if (list.length === 0) {
+    main.innerHTML = '<div class="empty"><span class="big">🛒</span>' +
+      '「' + currentTab + '」はまだ登録がありません<br>右下の「＋追加」から登録しましょう</div>';
+    return;
+  }
+
+  main.innerHTML = list.map(function (it) { return renderItem(it, false); }).join('');
+}
+
+function renderItem(it, showCategory) {
+  var subs = [];
+  // 検索結果ではどのタブの項目か分かるようカテゴリを表示
+  if (showCategory && it.category) subs.push('<span class="cat-chip">' + esc(it.category) + '</span>');
+  subs.push('<span>' + (it.store ? esc(it.store) : '店なし') + '</span>');
+  subs.push('<span>' + esc(sizeLabel(it)) + '</span>');
+  subs.push('<span>税込 ' + taxIncludedPrice(it).toLocaleString('ja-JP') + '円</span>');
+  if (it.tax === '税抜き') subs.push('<span class="tax-tag">税抜</span>');
+
+  var base = baseSize(it).base;
+  var upd = it.updatedAt ? String(it.updatedAt).substring(0, 10) : '';
+
+  return '<div class="item" onclick=\'openEdit(' + JSON.stringify(it).replace(/'/g, "&#39;") + ')\'>' +
+    '<div class="item-body">' +
+      '<div class="item-name">' + esc(it.name) + '</div>' +
+      '<div class="item-sub">' + subs.join('') + '</div>' +
+      (it.note ? '<div class="item-note">📝 ' + esc(it.note) + '</div>' : '') +
+    '</div>' +
+    '<div class="unit-box">' +
+      '<div class="unit-price">' + esc(formatUnitPrice(unitPrice(it))) +
+        '<small>円/' + esc(base) + '</small></div>' +
+      (upd ? '<div class="upd">更新 ' + esc(upd) + '</div>' : '') +
+    '</div>' +
+    '<div class="chev">›</div>' +
+  '</div>';
+}
+
+// 店名の候補（datalist）を、登録済みの店名から作る
+function refreshStoreList() {
+  var names = [];
+  items.forEach(function (it) {
+    var s = (it.store || '').trim();
+    if (s && names.indexOf(s) < 0) names.push(s);
+  });
+  names.sort(function (a, b) { return a.localeCompare(b, 'ja'); });
+  document.getElementById('storeList').innerHTML = names.map(function (s) {
+    return '<option value="' + esc(s) + '"></option>';
+  }).join('');
+}
+
+function renderLoading() {
+  document.getElementById('list').innerHTML = '<div class="loading"><div class="spin"></div></div>';
+}
+function renderError(msg) {
+  document.getElementById('list').innerHTML =
+    '<div class="empty"><span class="big">😢</span>' + esc(msg) +
+    '<br><br><button class="btn btn-secondary" style="max-width:200px;margin:auto" onclick="fetchItems()">再読み込み</button>' +
+    '<br><br><button class="btn btn-ghost" onclick="openSettings()">設定を開く</button></div>';
+}
+function renderNeedSetup() {
+  document.getElementById('list').innerHTML =
+    '<div class="empty"><span class="big">🔧</span>まずは接続設定が必要です<br>' +
+    '右上の ⚙️ からApps ScriptのURLを登録してください</div>';
+}
+
+/* ================= 追加/編集 ================= */
+function fillCategorySelect(selected) {
+  var sel = document.getElementById('f-category');
+  sel.innerHTML = CATEGORIES.map(function (c) {
+    return '<option value="' + c + '"' + (c === selected ? ' selected' : '') + '>' + c + '</option>';
+  }).join('');
+}
+
+// 税の選択に合わせて税率を有効/無効にする
+function syncTaxRate() {
+  var isExcl = document.getElementById('f-tax').value === '税抜き';
+  document.getElementById('f-taxRate').disabled = !isExcl;
+  updatePreview();
+}
+
+// 入力中の税込価格と単価を表示
+function updatePreview() {
+  var f = formValues();
+  var box = document.getElementById('preview');
+  if (!(f.price > 0) || !(f.size > 0)) {
+    box.innerHTML = '価格と容量を入力すると、税込価格と単価を表示します';
+    return;
+  }
+  var tax = taxIncludedPrice(f);
+  box.innerHTML = '税込 <b>' + tax.toLocaleString('ja-JP') + '円</b> ／ 単価 <b>' +
+    formatUnitPrice(unitPrice(f)) + '円/' + esc(baseSize(f).base) + '</b>';
+}
+
+function setupForm() {
+  ['f-name', 'f-price', 'f-taxRate', 'f-size', 'f-unit', 'f-store'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', updatePreview);
+  });
+  document.getElementById('f-tax').addEventListener('change', syncTaxRate);
+}
+
+// 入力欄の値を項目の形にまとめる
+function formValues() {
+  return {
+    name: document.getElementById('f-name').value.trim(),
+    category: document.getElementById('f-category').value,
+    price: parseFloat(document.getElementById('f-price').value),
+    tax: document.getElementById('f-tax').value,
+    taxRate: document.getElementById('f-taxRate').value,
+    size: parseFloat(document.getElementById('f-size').value),
+    unit: document.getElementById('f-unit').value,
+    store: document.getElementById('f-store').value.trim(),
+    note: document.getElementById('f-note').value.trim()
+  };
+}
+
+function openAdd() {
+  document.getElementById('editTitle').textContent = '値段を追加';
+  document.getElementById('f-id').value = '';
+  document.getElementById('f-name').value = '';
+  fillCategorySelect(currentTab);
+  document.getElementById('f-price').value = '';
+  document.getElementById('f-tax').value = '税込み';
+  document.getElementById('f-taxRate').value = '10%';
+  document.getElementById('f-size').value = '1';
+  document.getElementById('f-unit').value = '個';
+  document.getElementById('f-store').value = '';
+  document.getElementById('f-note').value = '';
+  document.getElementById('deleteBtn').style.display = 'none';
+  syncTaxRate();
+  show('editOverlay');
+  setTimeout(function(){ document.getElementById('f-name').focus(); }, 250);
+}
+
+function openEdit(it) {
+  document.getElementById('editTitle').textContent = '値段を編集';
+  document.getElementById('f-id').value = it.id;
+  document.getElementById('f-name').value = it.name || '';
+  fillCategorySelect(it.category || currentTab);
+  document.getElementById('f-price').value = it.price != null ? it.price : '';
+  document.getElementById('f-tax').value = it.tax || '税込み';
+  document.getElementById('f-taxRate').value = it.taxRate || '10%';
+  document.getElementById('f-size').value = it.size != null && it.size !== '' ? it.size : '1';
+  document.getElementById('f-unit').value = it.unit || '個';
+  document.getElementById('f-store').value = it.store || '';
+  document.getElementById('f-note').value = it.note || '';
+  document.getElementById('deleteBtn').style.display = '';
+  syncTaxRate();
+  show('editOverlay');
+}
+function closeEdit() { hide('editOverlay'); }
+
+function onSave() {
+  var id = document.getElementById('f-id').value;
+  var f = formValues();
+  if (!f.name) { toast('項目名を入力してください'); return; }
+  if (!(f.price > 0)) { toast('価格を正しく入力してください'); return; }
+  if (!(f.size > 0)) { toast('容量を入力してください'); return; }
+
+  var payload = {
+    action: id ? 'update' : 'add',
+    id: id || undefined,
+    name: f.name,
+    category: f.category,
+    price: f.price,
+    tax: f.tax,
+    taxRate: f.tax === '税抜き' ? f.taxRate : '',
+    size: f.size,
+    unit: f.unit,
+    store: f.store,
+    note: f.note
+  };
+
+  // 楽観的更新（すぐ画面に反映 → サーバー確定後に再取得）
+  closeEdit();
+  toast('保存中...');
+  jsonp(settings.url, payload, function (res) {
+    if (res && res.ok) { toast('保存しました'); fetchItems(); }
+    else { toast('保存に失敗: ' + (res && res.error)); }
+  }, function () { toast('通信エラーで保存できませんでした'); });
+}
+
+function onDelete() {
+  var id = document.getElementById('f-id').value;
+  var name = document.getElementById('f-name').value;
+  var store = document.getElementById('f-store').value.trim();
+  if (!id) return;
+  var label = name + (store ? '（' + store + '）' : '');
+  if (!confirm('『' + label + '』を削除しますか？\nこの操作は取り消せません。')) return;
+
+  closeEdit();
+  toast('削除中...');
+  jsonp(settings.url, { action: 'delete', id: id }, function (res) {
+    if (res && res.ok) { toast('削除しました'); fetchItems(); }
+    else { toast('削除に失敗: ' + (res && res.error)); }
+  }, function () { toast('通信エラーで削除できませんでした'); });
+}
+
+/* ================= 小物 ================= */
+function show(id) { document.getElementById(id).classList.add('show'); }
+function hide(id) { document.getElementById(id).classList.remove('show'); }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+var toastTimer = null;
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+}
+
+// オーバーレイの背景タップで閉じる
+['editOverlay','settingsOverlay'].forEach(function (id) {
+  document.getElementById(id).addEventListener('click', function (e) {
+    if (e.target === this) this.classList.remove('show');
+  });
+});
+
+// Service Worker登録（オフライン対応）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
