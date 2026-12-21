@@ -153,6 +153,15 @@
     background: var(--bg2); font-size: 14px; line-height: 1.6;
   }
   .preview b { color: var(--accent-dark); }
+  /* 長押しメニュー */
+  .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .act-btn {
+    display: block; width: 100%; border: none; border-radius: 16px; padding: 15px;
+    font-size: 16px; font-weight: 700; margin-top: 10px; cursor: pointer; box-shadow: var(--shadow);
+  }
+  .act-copy { background: var(--accent); color: #fff; }
+  .act-del { background: #fdeee9; color: #c0392b; }
+  .act-cancel { background: var(--card); color: var(--muted); }
   .sheet-actions { display: flex; gap: 10px; margin-top: 22px; }
   .btn-danger { background: #fdeee9; color: #c0392b; }
   .btn-ghost { background: transparent; color: var(--muted); box-shadow: none; }
@@ -245,8 +254,7 @@
       </div>
     </div>
     <label>店（任意）</label>
-    <input type="text" id="f-store" list="storeList" placeholder="例：キリン堂" autocomplete="off">
-    <datalist id="storeList"></datalist>
+    <input type="text" id="f-store" placeholder="例：キリン堂" autocomplete="off">
     <label>備考（任意）</label>
     <textarea id="f-note" placeholder="例：詰め替え用"></textarea>
     <div class="preview" id="preview"></div>
@@ -282,6 +290,16 @@
   </div>
 </div>
 
+<!-- 長押しメニュー -->
+<div class="overlay" id="actionOverlay">
+  <div class="sheet">
+    <h2 id="actTitle">項目</h2>
+    <button class="act-btn act-copy" onclick="actDuplicate()">📋 複製して新規登録</button>
+    <button class="act-btn act-del" onclick="actDelete()">🗑️ 削除</button>
+    <button class="act-btn act-cancel" onclick="closeActionSheet()">キャンセル</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -308,6 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
   buildTabs();
   setupSearch();
   setupForm();
+  setupLongPress();
   if (!settings.url) {
     renderNeedSetup();
     openSettings();
@@ -400,7 +419,6 @@ function fetchItems() {
   jsonp(settings.url, { action: 'list' }, function (res) {
     if (res && res.ok) {
       items = res.items || [];
-      refreshStoreList();
       render();
     } else {
       renderError((res && res.error) || '不明なエラー');
@@ -555,7 +573,7 @@ function renderItem(it, showCategory) {
   var base = baseSize(it).base;
   var upd = it.updatedAt ? String(it.updatedAt).substring(0, 10) : '';
 
-  return '<div class="item" onclick=\'openEdit(' + JSON.stringify(it).replace(/'/g, "&#39;") + ')\'>' +
+  return '<div class="item" data-id="' + esc(it.id) + '">' +
     '<div class="item-body">' +
       '<div class="item-name">' + esc(it.name) + '</div>' +
       '<div class="item-sub">' + subs.join('') + '</div>' +
@@ -570,18 +588,6 @@ function renderItem(it, showCategory) {
   '</div>';
 }
 
-// 店名の候補（datalist）を、登録済みの店名から作る
-function refreshStoreList() {
-  var names = [];
-  items.forEach(function (it) {
-    var s = (it.store || '').trim();
-    if (s && names.indexOf(s) < 0) names.push(s);
-  });
-  names.sort(function (a, b) { return a.localeCompare(b, 'ja'); });
-  document.getElementById('storeList').innerHTML = names.map(function (s) {
-    return '<option value="' + esc(s) + '"></option>';
-  }).join('');
-}
 
 function renderLoading() {
   document.getElementById('list').innerHTML = '<div class="loading"><div class="spin"></div></div>';
@@ -648,18 +654,20 @@ function formValues() {
   };
 }
 
-function openAdd() {
-  document.getElementById('editTitle').textContent = '値段を追加';
+// prefill を渡すと、その内容を転記した「新規登録（複製）」になる（IDは新規発行）
+function openAdd(prefill) {
+  var p = prefill || {};
+  document.getElementById('editTitle').textContent = prefill ? '値段を複製（新規登録）' : '値段を追加';
   document.getElementById('f-id').value = '';
-  document.getElementById('f-name').value = '';
-  fillCategorySelect(currentTab);
-  document.getElementById('f-price').value = '';
-  document.getElementById('f-tax').value = '税込み';
-  document.getElementById('f-taxRate').value = '10%';
-  document.getElementById('f-size').value = '1';
-  document.getElementById('f-unit').value = '個';
-  document.getElementById('f-store').value = '';
-  document.getElementById('f-note').value = '';
+  document.getElementById('f-name').value = p.name || '';
+  fillCategorySelect(p.category || currentTab);
+  document.getElementById('f-price').value = p.price != null ? p.price : '';
+  document.getElementById('f-tax').value = p.tax || '税込み';
+  document.getElementById('f-taxRate').value = p.taxRate || '10%';
+  document.getElementById('f-size').value = p.size != null && p.size !== '' ? p.size : '1';
+  document.getElementById('f-unit').value = p.unit || '個';
+  document.getElementById('f-store').value = p.store || '';
+  document.getElementById('f-note').value = p.note || '';
   document.getElementById('deleteBtn').style.display = 'none';
   syncTaxRate();
   show('editOverlay');
@@ -730,6 +738,98 @@ function onDelete() {
   }, function () { toast('通信エラーで削除できませんでした'); });
 }
 
+/* ================= 長押しメニュー（削除・複製） ================= */
+var LONG_PRESS_MS = 500;
+var pressTimer = null, pressStart = null, longPressFired = false;
+var actionId = null;
+
+function findItem(id) {
+  var found = items.filter(function (it) { return it.id === id; });
+  return found[0] || null;
+}
+
+// 一覧（#list）の中の項目を、タップ・長押しを1か所でまとめて判定する
+function setupLongPress() {
+  var list = document.getElementById('list');
+
+  list.addEventListener('pointerdown', function (e) {
+    var card = e.target.closest('.item');
+    if (!card) return;
+    longPressFired = false;
+    pressStart = { x: e.clientX, y: e.clientY };
+    var id = card.getAttribute('data-id');
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(function () {
+      longPressFired = true;
+      if (navigator.vibrate) navigator.vibrate(30);
+      openActionSheet(id);
+    }, LONG_PRESS_MS);
+  });
+
+  // 指が大きく動いたら（スクロールなど）長押しをキャンセル
+  list.addEventListener('pointermove', function (e) {
+    if (!pressStart) return;
+    if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) {
+      clearTimeout(pressTimer);
+    }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+    list.addEventListener(ev, function () { clearTimeout(pressTimer); });
+  });
+
+  // Androidの長押しメニュー（コピー等）を出さない
+  list.addEventListener('contextmenu', function (e) {
+    if (e.target.closest('.item')) e.preventDefault();
+  });
+
+  // タップ＝編集を開く。長押しで発動したときはタップ扱いにしない
+  list.addEventListener('click', function (e) {
+    if (longPressFired) { longPressFired = false; return; }
+    var card = e.target.closest('.item');
+    if (!card) return;
+    var it = findItem(card.getAttribute('data-id'));
+    if (it) openEdit(it);
+  });
+}
+
+function openActionSheet(id) {
+  var it = findItem(id);
+  if (!it) return;
+  actionId = id;
+  document.getElementById('actTitle').textContent = it.name + (it.store ? '（' + it.store + '）' : '');
+  show('actionOverlay');
+}
+function closeActionSheet() {
+  actionId = null;
+  hide('actionOverlay');
+}
+
+// 複製：内容を転記して新規登録画面を開く（IDは新規発行される）
+function actDuplicate() {
+  var it = findItem(actionId);
+  closeActionSheet();
+  if (it) openAdd(it);
+}
+
+// 削除：確認なしでその場で削除。画面からは先に消し、失敗したら再読み込みで戻す
+function actDelete() {
+  var it = findItem(actionId);
+  closeActionSheet();
+  if (!it) return;
+
+  items = items.filter(function (x) { return x.id !== it.id; });
+  render();
+  toast('削除しました');
+
+  jsonp(settings.url, { action: 'delete', id: it.id }, function (res) {
+    if (res && res.ok) { fetchItems(); }
+    else { toast('削除に失敗: ' + (res && res.error)); fetchItems(); }
+  }, function () {
+    toast('通信エラーで削除できませんでした');
+    fetchItems();
+  });
+}
+
 /* ================= 小物 ================= */
 function show(id) { document.getElementById(id).classList.add('show'); }
 function hide(id) { document.getElementById(id).classList.remove('show'); }
@@ -748,7 +848,7 @@ function toast(msg) {
 }
 
 // オーバーレイの背景タップで閉じる
-['editOverlay','settingsOverlay'].forEach(function (id) {
+['editOverlay','settingsOverlay','actionOverlay'].forEach(function (id) {
   document.getElementById(id).addEventListener('click', function (e) {
     if (e.target === this) this.classList.remove('show');
   });
